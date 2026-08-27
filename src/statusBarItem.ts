@@ -24,7 +24,7 @@ export class StatusBarItem extends Disposable {
 		this.logger = logger;
 
 		const statusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 1);
-		statusBarItem.text = 'Git Graph';
+		statusBarItem.text = '$(repo-forked)';
 		statusBarItem.tooltip = 'View Git Graph';
 		statusBarItem.command = 'git-graph.view';
 		this.statusBarItem = statusBarItem;
