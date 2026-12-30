@@ -93,11 +93,14 @@ code{
 #commitGraph circle{
 	pointer-events:all;
 }
-#commitGraph circle.current{
+#commitGraph circle.merge, #commitGraph circle.currentRing{
 	fill:var(--vscode-editor-background);
 	stroke-width:2;
 }
-#commitGraph circle:not(.current){
+#commitGraph circle.currentRing{
+	stroke-width:1.5;
+}
+#commitGraph circle:not(.merge):not(.currentRing){
 	stroke:var(--vscode-editor-background);
 	stroke-width:1;
 	stroke-opacity:0.75;

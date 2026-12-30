@@ -228,11 +228,23 @@ class Vertex {
 		circle.setAttribute('cx', cx);
 		circle.setAttribute('cy', cy);
 		circle.setAttribute('r', '4');
+		const isMerge = this.isMerge() && !this.isStash;
 		if (this.isCurrent) {
-			circle.setAttribute('class', 'current');
+			// Outer ring of the checked out commit, drawn first so it sits underneath
+			const ring = document.createElementNS(SVG_NAMESPACE, 'circle');
+			ring.setAttribute('cx', cx);
+			ring.setAttribute('cy', cy);
+			ring.setAttribute('r', '6.5');
+			ring.setAttribute('class', 'currentRing');
+			ring.setAttribute('stroke', colour);
+			svg.appendChild(ring);
+		}
+		if (isMerge) { // Hollow: background-coloured centre
+			circle.setAttribute('class', 'merge');
 			circle.setAttribute('stroke', colour);
 		} else {
 			circle.setAttribute('fill', colour);
+			if (this.isCurrent) circle.setAttribute('class', 'current');
 		}
 		svg.appendChild(circle);
 
