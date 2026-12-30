@@ -8,26 +8,27 @@ interface Point {
 	readonly x: number;
 	readonly y: number;
 }
-interface Line {
-	readonly p1: Point;
-	readonly p2: Point;
-	readonly lockedFirst: boolean; // TRUE => The line is locked to p1, FALSE => The line is locked to p2
-}
 
 interface Pixel {
 	x: number;
 	y: number;
 }
-interface PlacedLine {
-	readonly p1: Pixel;
-	readonly p2: Pixel;
+
+/* One child -> parent connection: (x1, y1) -> column laneX -> (x2, y2), in grid units */
+interface Edge {
+	readonly x1: number;
+	readonly y1: number;
+	readonly laneX: number;
+	x2: number;
+	y2: number;
 	readonly isCommitted: boolean;
-	readonly lockedFirst: boolean; // TRUE => The line is locked to p1, FALSE => The line is locked to p2
 }
 
-interface UnavailablePoint {
-	readonly connectsTo: VertexOrNull;
-	readonly onBranch: Branch;
+/* A column reserved until the commit <target> is reached */
+interface Lane {
+	readonly target: string;
+	readonly branch: Branch;
+	readonly edges: Edge[];
 }
 
 type VertexOrNull = Vertex | null;
@@ -37,113 +38,53 @@ type VertexOrNull = Vertex | null;
 
 class Branch {
 	private readonly colour: number;
-	private end: number = 0;
-	private lines: Line[] = [];
-	private numUncommitted: number = 0;
+	private edges: Edge[] = [];
 
 	constructor(colour: number) {
 		this.colour = colour;
 	}
 
-	public addLine(p1: Point, p2: Point, isCommitted: boolean, lockedFirst: boolean) {
-		this.lines.push({ p1: p1, p2: p2, lockedFirst: lockedFirst });
-		if (isCommitted) {
-			if (p2.x === 0 && p2.y < this.numUncommitted) this.numUncommitted = p2.y;
-		} else {
-			this.numUncommitted++;
-		}
+	public addEdge(edge: Edge) {
+		this.edges.push(edge);
 	}
 
 
-	/* Get / Set */
+	/* Get */
 
 	public getColour() {
 		return this.colour;
-	}
-
-	public getEnd() {
-		return this.end;
-	}
-
-	public setEnd(end: number) {
-		this.end = end;
 	}
 
 
 	/* Rendering */
 
 	public draw(svg: SVGElement, config: GG.GraphConfig, expandAt: number) {
-		let colour = config.colours[this.colour % config.colours.length], i, x1, y1, x2, y2, lines: PlacedLine[] = [], curPath = '', d = config.grid.y * (config.style === GG.GraphStyle.Angular ? 0.38 : 0.8), line, nextLine;
+		const colour = config.colours[this.colour % config.colours.length];
+		const toX = (x: number) => x * config.grid.x + config.grid.offsetX;
+		const toY = (y: number) => y * config.grid.y + config.grid.offsetY + (expandAt > -1 && y > expandAt ? config.grid.expandY : 0);
+		const r = Math.min(config.grid.x, config.grid.y / 2);
+		const paths = ['', '']; // [uncommitted, committed]
 
-		// Convert branch lines into pixel coordinates, respecting expanded commit extensions
-		for (i = 0; i < this.lines.length; i++) {
-			line = this.lines[i];
-			x1 = line.p1.x * config.grid.x + config.grid.offsetX; y1 = line.p1.y * config.grid.y + config.grid.offsetY;
-			x2 = line.p2.x * config.grid.x + config.grid.offsetX; y2 = line.p2.y * config.grid.y + config.grid.offsetY;
+		for (let i = 0; i < this.edges.length; i++) {
+			const e = this.edges[i];
+			const x1 = toX(e.x1), y1 = toY(e.y1), lx = toX(e.laneX), x2 = toX(e.x2), y2 = toY(e.y2);
+			const corner = (cx: number, cy: number, ex: number, ey: number) => config.style === GG.GraphStyle.Angular
+				? 'L' + ex + ',' + ey
+				: 'Q' + cx + ',' + cy + ' ' + ex + ',' + ey;
 
-			// If a commit is expanded, we need to stretch the graph for the height of the commit details view
-			if (expandAt > -1) {
-				if (line.p1.y > expandAt) { // If the line starts after the expansion, move the whole line lower
-					y1 += config.grid.expandY;
-					y2 += config.grid.expandY;
-				} else if (line.p2.y > expandAt) { // If the line crosses the expansion
-					if (x1 === x2) { // The line is vertical, extend the endpoint past the expansion
-						y2 += config.grid.expandY;
-					} else if (line.lockedFirst) { // If the line is locked to the first point, the transition stays in its normal position
-						lines.push({ p1: { x: x1, y: y1 }, p2: { x: x2, y: y2 }, isCommitted: i >= this.numUncommitted, lockedFirst: line.lockedFirst }); // Display the normal transition
-						lines.push({ p1: { x: x2, y: y1 + config.grid.y }, p2: { x: x2, y: y2 + config.grid.expandY }, isCommitted: i >= this.numUncommitted, lockedFirst: line.lockedFirst }); // Extend the line over the expansion from the transition end point
-						continue;
-					} else { // If the line is locked to the second point, the transition moves to after the expansion
-						lines.push({ p1: { x: x1, y: y1 }, p2: { x: x1, y: y2 - config.grid.y + config.grid.expandY }, isCommitted: i >= this.numUncommitted, lockedFirst: line.lockedFirst }); // Extend the line over the expansion to the new transition start point
-						y1 += config.grid.expandY; y2 += config.grid.expandY;
-					}
-				}
+			let d = 'M' + x1 + ',' + y1;
+			if (lx !== x1) { // Leave the child: horizontal, then turn down into the lane
+				d += 'L' + (lx - Math.sign(lx - x1) * r) + ',' + y1 + corner(lx, y1, lx, y1 + r);
 			}
-			lines.push({ p1: { x: x1, y: y1 }, p2: { x: x2, y: y2 }, isCommitted: i >= this.numUncommitted, lockedFirst: line.lockedFirst });
+			if (lx !== x2) { // Arrive at the parent: vertical, then turn into the commit
+				d += 'L' + lx + ',' + (y2 - r) + corner(lx, y2, lx + Math.sign(x2 - lx) * r, y2);
+			}
+			d += 'L' + x2 + ',' + y2;
+			paths[e.isCommitted ? 1 : 0] += d;
 		}
 
-		// Simplify consecutive lines that are straight by removing the 'middle' point
-		i = 0;
-		while (i < lines.length - 1) {
-			line = lines[i];
-			nextLine = lines[i + 1];
-			if (line.p1.x === line.p2.x && line.p2.x === nextLine.p1.x && nextLine.p1.x === nextLine.p2.x && line.p2.y === nextLine.p1.y && line.isCommitted === nextLine.isCommitted) {
-				line.p2.y = nextLine.p2.y;
-				lines.splice(i + 1, 1);
-			} else {
-				i++;
-			}
-		}
-
-		// Iterate through all lines, producing and adding the svg paths to the DOM
-		for (i = 0; i < lines.length; i++) {
-			line = lines[i];
-			x1 = line.p1.x; y1 = line.p1.y;
-			x2 = line.p2.x; y2 = line.p2.y;
-
-			// If the new point belongs to a different path, render the current path and reset it for the new path
-			if (curPath !== '' && i > 0 && line.isCommitted !== lines[i - 1].isCommitted) {
-				Branch.drawPath(svg, curPath, lines[i - 1].isCommitted, colour, config.uncommittedChanges);
-				curPath = '';
-			}
-
-			// If the path hasn't been started or the new point belongs to a different path, move to p1
-			if (curPath === '' || (i > 0 && (x1 !== lines[i - 1].p2.x || y1 !== lines[i - 1].p2.y))) curPath += 'M' + x1.toFixed(0) + ',' + y1.toFixed(1);
-
-			if (x1 === x2) { // If the path is vertical, draw a straight line
-				curPath += 'L' + x2.toFixed(0) + ',' + y2.toFixed(1);
-			} else { // If the path moves horizontal, draw the appropriate transition
-				if (config.style === GG.GraphStyle.Angular) {
-					curPath += 'L' + (line.lockedFirst ? (x2.toFixed(0) + ',' + (y2 - d).toFixed(1)) : (x1.toFixed(0) + ',' + (y1 + d).toFixed(1))) + 'L' + x2.toFixed(0) + ',' + y2.toFixed(1);
-				} else {
-					curPath += 'C' + x1.toFixed(0) + ',' + (y1 + d).toFixed(1) + ' ' + x2.toFixed(0) + ',' + (y2 - d).toFixed(1) + ' ' + x2.toFixed(0) + ',' + y2.toFixed(1);
-				}
-			}
-		}
-
-		if (curPath !== '') {
-			Branch.drawPath(svg, curPath, lines[lines.length - 1].isCommitted, colour, config.uncommittedChanges); // Draw the remaining path
-		}
+		if (paths[0] !== '') Branch.drawPath(svg, paths[0], false, colour, config.uncommittedChanges);
+		if (paths[1] !== '') Branch.drawPath(svg, paths[1], true, colour, config.uncommittedChanges);
 	}
 
 	private static drawPath(svg: SVGElement, path: string, isCommitted: boolean, colour: string, uncommittedChanges: GG.GraphUncommittedChangesStyle) {
@@ -169,12 +110,10 @@ class Vertex {
 	private x: number = 0;
 	private children: Vertex[] = [];
 	private parents: Vertex[] = [];
-	private nextParent: number = 0;
 	private onBranch: Branch | null = null;
 	private isCommitted: boolean = true;
 	private isCurrent: boolean = false;
 	private nextX: number = 0;
-	private connections: UnavailablePoint[] = [];
 
 	constructor(id: number, isStash: boolean) {
 		this.id = id;
@@ -207,20 +146,6 @@ class Vertex {
 		return this.parents.length > 0;
 	}
 
-	public getNextParent(): Vertex | null {
-		if (this.nextParent < this.parents.length) return this.parents[this.nextParent];
-		return null;
-	}
-
-	public getLastParent(): Vertex | null {
-		if (this.nextParent < 1) return null;
-		return this.parents[this.nextParent - 1];
-	}
-
-	public registerParentProcessed() {
-		this.nextParent++;
-	}
-
 	public isMerge() {
 		return this.parents.length > 1;
 	}
@@ -233,10 +158,6 @@ class Vertex {
 			this.onBranch = branch;
 			this.x = x;
 		}
-	}
-
-	public isNotOnBranch() {
-		return this.onBranch === null;
 	}
 
 	public isOnThisBranch(branch: Branch) {
@@ -258,19 +179,8 @@ class Vertex {
 		return { x: this.nextX, y: this.id };
 	}
 
-	public getPointConnectingTo(vertex: VertexOrNull, onBranch: Branch) {
-		for (let i = 0; i < this.connections.length; i++) {
-			if (this.connections[i].connectsTo === vertex && this.connections[i].onBranch === onBranch) {
-				return { x: i, y: this.id };
-			}
-		}
-		return null;
-	}
-	public registerUnavailablePoint(x: number, connectsToVertex: VertexOrNull, onBranch: Branch) {
-		if (x === this.nextX) {
-			this.nextX = x + 1;
-			this.connections[x] = { connectsTo: connectsToVertex, onBranch: onBranch };
-		}
+	public setWidth(width: number) {
+		this.nextX = width;
 	}
 
 
@@ -429,14 +339,7 @@ class Graph {
 			this.vertices[commitLookup[commitHead]].setCurrent();
 		}
 
-		i = 0;
-		while (i < this.vertices.length) {
-			if (this.vertices[i].getNextParent() !== null || this.vertices[i].isNotOnBranch()) {
-				this.determinePath(i);
-			} else {
-				i++;
-			}
-		}
+		this.layout();
 	}
 
 	public render(expandedCommit: ExpandedCommit | null) {
@@ -702,63 +605,63 @@ class Graph {
 
 	/* Graph Layout Methods */
 
-	private determinePath(startAt: number) {
-		let i = startAt;
-		let vertex = this.vertices[i], parentVertex = this.vertices[i].getNextParent(), curVertex;
-		let lastPoint = vertex.isNotOnBranch() ? vertex.getNextPoint() : vertex.getPoint(), curPoint;
+	private layout() {
+		const lanes: (Lane | null)[] = [], n = this.commits.length;
 
-		if (parentVertex !== null && parentVertex.id !== NULL_VERTEX_ID && vertex.isMerge() && !vertex.isNotOnBranch() && !parentVertex.isNotOnBranch()) {
-			// Branch is a merge between two vertices already on branches
-			let foundPointToParent = false, parentBranch = parentVertex.getBranch()!;
-			for (i = startAt + 1; i < this.vertices.length; i++) {
-				curVertex = this.vertices[i];
-				curPoint = curVertex.getPointConnectingTo(parentVertex, parentBranch); // Check if there is already a point connecting the ith vertex to the required parent
-				if (curPoint !== null) {
-					foundPointToParent = true; // Parent was found
-				} else {
-					curPoint = curVertex.getNextPoint(); // Parent couldn't be found, choose the next available point for the vertex
-				}
-				parentBranch.addLine(lastPoint, curPoint, vertex.getIsCommitted(), !foundPointToParent && curVertex !== parentVertex ? lastPoint.x < curPoint.x : true);
-				curVertex.registerUnavailablePoint(curPoint.x, parentVertex, parentBranch);
-				lastPoint = curPoint;
-
-				if (foundPointToParent) {
-					vertex.registerParentProcessed();
-					break;
-				}
-			}
-		} else {
-			// Branch is normal
-			let branch = new Branch(this.getAvailableColour(startAt));
-			vertex.addToBranch(branch, lastPoint.x);
-			vertex.registerUnavailablePoint(lastPoint.x, vertex, branch);
-			for (i = startAt + 1; i < this.vertices.length; i++) {
-				curVertex = this.vertices[i];
-				curPoint = parentVertex === curVertex && !parentVertex.isNotOnBranch() ? curVertex.getPoint() : curVertex.getNextPoint();
-				branch.addLine(lastPoint, curPoint, vertex.getIsCommitted(), lastPoint.x < curPoint.x);
-				curVertex.registerUnavailablePoint(curPoint.x, parentVertex, branch);
-				lastPoint = curPoint;
-
-				if (parentVertex === curVertex) {
-					// The parent of <vertex> has been reached, progress <vertex> and <parentVertex> to continue building the branch
-					vertex.registerParentProcessed();
-					let parentVertexOnBranch = !parentVertex.isNotOnBranch();
-					parentVertex.addToBranch(branch, curPoint.x);
-					vertex = parentVertex;
-					parentVertex = vertex.getNextParent();
-					if (parentVertex === null || parentVertexOnBranch) {
-						// There are no more parent vertices, or the parent was already on a branch
-						break;
-					}
-				}
-			}
-			if (i === this.vertices.length && parentVertex !== null && parentVertex.id === NULL_VERTEX_ID) {
-				// Vertex is the last in the graph, so no more branch can be formed to the parent
-				vertex.registerParentProcessed();
-			}
-			branch.setEnd(i);
+		const freeColumn = () => {
+			let x = 0;
+			while (x < lanes.length && lanes[x] !== null) x++;
+			return x;
+		};
+		const newBranch = (row: number) => {
+			const branch = new Branch(this.getAvailableColour(row));
+			this.availableColours[branch.getColour()] = n; // In use until the lane is closed
 			this.branches.push(branch);
-			this.availableColours[branch.getColour()] = i;
+			return branch;
+		};
+
+		for (let i = 0; i < n; i++) {
+			const commit = this.commits[i], vertex = this.vertices[i];
+
+			// 1. All lanes waiting for this commit end here; the commit takes the leftmost one
+			const incoming: number[] = [];
+			for (let x = 0; x < lanes.length; x++) {
+				if (lanes[x] !== null && lanes[x]!.target === commit.hash) incoming.push(x);
+			}
+			const col = incoming.length > 0 ? incoming[0] : freeColumn();
+			const branch = incoming.length > 0 ? lanes[col]!.branch : newBranch(i);
+			for (const x of incoming) {
+				const lane = lanes[x]!;
+				for (const edge of lane.edges) {
+					edge.x2 = col; edge.y2 = i;
+					lane.branch.addEdge(edge);
+				}
+				if (x !== col) this.availableColours[lane.branch.getColour()] = i;
+				lanes[x] = null;
+			}
+			vertex.addToBranch(branch, col);
+
+			// 2. Reserve a lane for each parent: the first parent stays in this column
+			let continued = false;
+			for (let j = 0; j < commit.parents.length; j++) {
+				const hash = commit.parents[j], loaded = typeof this.commitLookup[hash] === 'number';
+				if (!loaded && this.onlyFollowFirstParent && j > 0) continue;
+
+				let x = j === 0 ? col : lanes.findIndex((l) => l !== null && l.target === hash);
+				if (x === -1) x = freeColumn();
+				if (!lanes[x]) lanes[x] = { target: hash, branch: x === col ? branch : newBranch(i), edges: [] };
+				if (x === col) continued = true;
+				lanes[x]!.edges.push({ x1: col, y1: i, laneX: x, x2: x, y2: n, isCommitted: vertex.getIsCommitted() });
+			}
+			if (!continued) this.availableColours[branch.getColour()] = i;
+
+			vertex.setWidth(Math.max(lanes.length, col + 1));
+			while (lanes.length > 0 && !lanes[lanes.length - 1]) lanes.pop();
+		}
+
+		// 3. Lanes whose parent was never loaded run off the bottom of the graph
+		for (const lane of lanes) {
+			if (lane) for (const edge of lane.edges) lane.branch.addEdge(edge);
 		}
 	}
 

@@ -1,8 +1,8 @@
 {
 	"name": "git-graph",
 	"displayName": "Git Graph",
-	"version": "1.30.0",
-	"publisher": "mhutchie",
+	"version": "1.30.0-version.4",
+	"publisher": "hhhhnxsm",
 	"author": {
 		"name": "Michael Hutchison",
 		"email": "mhutchie@16right.com"
@@ -18,15 +18,15 @@
 	"categories": [
 		"Other"
 	],
-	"homepage": "https://github.com/mhutchie/vscode-git-graph",
+	"homepage": "https://github.com/NANNO35578/vscode-git-graph",
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/mhutchie/vscode-git-graph.git"
+		"url": "https://github.com/NANNO35578/vscode-git-graph.git"
 	},
 	"bugs": {
-		"url": "https://github.com/mhutchie/vscode-git-graph/issues"
+		"url": "https://github.com/NANNO35578/vscode-git-graph/issues"
 	},
-	"qna": "https://github.com/mhutchie/vscode-git-graph/wiki/Support-Resources",
+	"qna": "https://github.com/NANNO35578/vscode-git-graph/wiki/Support-Resources",
 	"license": "SEE LICENSE IN 'LICENSE'",
 	"icon": "resources/icon.png",
 	"engines": {
