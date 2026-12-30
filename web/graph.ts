@@ -62,22 +62,34 @@ class Branch {
 		const colour = config.colours[this.colour % config.colours.length];
 		const toX = (x: number) => x * config.grid.x + config.grid.offsetX;
 		const toY = (y: number) => y * config.grid.y + config.grid.offsetY + (expandAt > -1 && y > expandAt ? config.grid.expandY : 0);
-		const r = Math.min(config.grid.x, config.grid.y / 2);
+		const radius = config.style === GG.GraphStyle.Angular ? 0 : config.grid.y / 3;
 		const paths = ['', '']; // [uncommitted, committed]
 
 		for (let i = 0; i < this.edges.length; i++) {
 			const e = this.edges[i];
-			const x1 = toX(e.x1), y1 = toY(e.y1), lx = toX(e.laneX), x2 = toX(e.x2), y2 = toY(e.y2);
-			const corner = (cx: number, cy: number, ex: number, ey: number) => config.style === GG.GraphStyle.Angular
-				? 'L' + ex + ',' + ey
-				: 'Q' + cx + ',' + cy + ' ' + ex + ',' + ey;
+			const x1 = toX(e.x1), y1 = toY(e.y1), x2 = toX(e.x2), y2 = toY(e.y2);
+			let lx = toX(e.laneX);
+			if (e.y2 - e.y1 === 1 && lx !== x1 && lx !== x2) lx = x2; // Adjacent rows: go straight to the parent
+
+			// Height of each slanted section. With two bends, keep a vertical part between them so both stay obtuse
+			const h = lx !== x1 && lx !== x2 ? Math.min(config.grid.y, (y2 - y1) * 0.375) : config.grid.y;
+
+			const points: Pixel[] = [{ x: x1, y: y1 }];
+			if (lx !== x1) points.push({ x: lx, y: y1 + h }); // Slant from the child into the lane
+			if (lx !== x2) points.push({ x: lx, y: y2 - h }); // Slant from the lane into the parent
+			points.push({ x: x2, y: y2 });
 
 			let d = 'M' + x1 + ',' + y1;
-			if (lx !== x1) { // Leave the child: horizontal, then turn down into the lane
-				d += 'L' + (lx - Math.sign(lx - x1) * r) + ',' + y1 + corner(lx, y1, lx, y1 + r);
-			}
-			if (lx !== x2) { // Arrive at the parent: vertical, then turn into the commit
-				d += 'L' + lx + ',' + (y2 - r) + corner(lx, y2, lx + Math.sign(x2 - lx) * r, y2);
+			for (let j = 1; j < points.length - 1; j++) {
+				const p = points[j], prev = points[j - 1], next = points[j + 1];
+				const before = Math.hypot(prev.x - p.x, prev.y - p.y), after = Math.hypot(next.x - p.x, next.y - p.y);
+				const r = Math.min(radius, before / 2, after / 2);
+				if (r > 0) { // Soften the bend
+					d += 'L' + (p.x + (prev.x - p.x) * r / before).toFixed(1) + ',' + (p.y + (prev.y - p.y) * r / before).toFixed(1);
+					d += 'Q' + p.x + ',' + p.y + ' ' + (p.x + (next.x - p.x) * r / after).toFixed(1) + ',' + (p.y + (next.y - p.y) * r / after).toFixed(1);
+				} else {
+					d += 'L' + p.x + ',' + p.y;
+				}
 			}
 			d += 'L' + x2 + ',' + y2;
 			paths[e.isCommitted ? 1 : 0] += d;
