@@ -62,8 +62,8 @@ class Branch {
 		const colour = config.colours[this.colour % config.colours.length];
 		const toX = (x: number) => x * config.grid.x + config.grid.offsetX;
 		const toY = (y: number) => y * config.grid.y + config.grid.offsetY + (expandAt > -1 && y > expandAt ? config.grid.expandY : 0);
-		const radius = config.style === GG.GraphStyle.Angular ? 0 : config.grid.y * 0.6; // Bend radius
-		const slant = config.grid.y * 0.5; // Height of each slanted section
+		const radius = config.style === GG.GraphStyle.Angular ? 0 : config.grid.y * 0.25; // Bend radius
+		const slant = config.grid.y * 0.25; // Height of each slanted section
 		const paths = ['', '']; // [uncommitted, committed]
 
 		for (let i = 0; i < this.edges.length; i++) {

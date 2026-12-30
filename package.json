@@ -1,7 +1,7 @@
 {
 	"name": "git-graph",
 	"displayName": "Git Graph",
-	"version": "1.30.0-version.6",
+	"version": "1.30.0-version.8",
 	"publisher": "hhhhnxsm",
 	"author": {
 		"name": "Michael Hutchison",
@@ -1522,6 +1522,7 @@
 		"lint": "eslint -c .eslintrc.json --max-warnings 0 --ext .ts ./src ./tests ./web",
 		"package": "vsce package",
 		"package-and-install": "npm run package && node ./.vscode/install-package.js",
+		"release": "node ./.vscode/bump-version.js && vsce package",
 		"test": "jest --verbose",
 		"test-and-report-coverage": "jest --verbose --coverage"
 	},
