@@ -62,7 +62,8 @@ class Branch {
 		const colour = config.colours[this.colour % config.colours.length];
 		const toX = (x: number) => x * config.grid.x + config.grid.offsetX;
 		const toY = (y: number) => y * config.grid.y + config.grid.offsetY + (expandAt > -1 && y > expandAt ? config.grid.expandY : 0);
-		const radius = config.style === GG.GraphStyle.Angular ? 0 : config.grid.y / 3;
+		const radius = config.style === GG.GraphStyle.Angular ? 0 : config.grid.y * 0.6; // Bend radius
+		const slant = config.grid.y * 0.5; // Height of each slanted section
 		const paths = ['', '']; // [uncommitted, committed]
 
 		for (let i = 0; i < this.edges.length; i++) {
@@ -71,19 +72,17 @@ class Branch {
 			let lx = toX(e.laneX);
 			if (e.y2 - e.y1 === 1 && lx !== x1 && lx !== x2) lx = x2; // Adjacent rows: go straight to the parent
 
-			// Height of each slanted section. With two bends, keep a vertical part between them so both stay obtuse
-			const h = lx !== x1 && lx !== x2 ? Math.min(config.grid.y, (y2 - y1) * 0.375) : config.grid.y;
-
 			const points: Pixel[] = [{ x: x1, y: y1 }];
-			if (lx !== x1) points.push({ x: lx, y: y1 + h }); // Slant from the child into the lane
-			if (lx !== x2) points.push({ x: lx, y: y2 - h }); // Slant from the lane into the parent
+			if (lx !== x1) points.push({ x: lx, y: y1 + slant }); // Slant from the child into the lane
+			if (lx !== x2) points.push({ x: lx, y: y2 - slant }); // Slant from the lane into the parent
 			points.push({ x: x2, y: y2 });
 
 			let d = 'M' + x1 + ',' + y1;
 			for (let j = 1; j < points.length - 1; j++) {
 				const p = points[j], prev = points[j - 1], next = points[j + 1];
 				const before = Math.hypot(prev.x - p.x, prev.y - p.y), after = Math.hypot(next.x - p.x, next.y - p.y);
-				const r = Math.min(radius, before / 2, after / 2);
+				// A segment shared by two bends gives half to each, otherwise the bend can use all of it
+				const r = Math.min(radius, j > 1 ? before / 2 : before, j < points.length - 2 ? after / 2 : after);
 				if (r > 0) { // Soften the bend
 					d += 'L' + (p.x + (prev.x - p.x) * r / before).toFixed(1) + ',' + (p.y + (prev.y - p.y) * r / before).toFixed(1);
 					d += 'Q' + p.x + ',' + p.y + ' ' + (p.x + (next.x - p.x) * r / after).toFixed(1) + ',' + (p.y + (next.y - p.y) * r / after).toFixed(1);
