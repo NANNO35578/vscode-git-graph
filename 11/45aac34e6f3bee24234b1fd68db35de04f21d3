@@ -1,0 +1,16 @@
+package.json
+  h_534ae7f5075f81 4
+web/graph.ts
+  h_534ae7f5075f81 65,70-80,83-92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7-codearts.1",
+  "base_commit_sha": "1145aac34e6f3bee24234b1fd68db35de04f21d3",
+  "prompts": {},
+  "humans": {
+    "h_534ae7f5075f81": {
+      "author": "twx1529009 <tujingtao@h-partners.com>"
+    }
+  }
+}
