@@ -1,0 +1,20 @@
+README.md
+  h_534ae7f5075f81 9
+package-lock.json
+  h_534ae7f5075f81 3,9
+package.json
+  h_534ae7f5075f81 4-5,21,24,27,29
+web/graph.ts
+  h_534ae7f5075f81 16-23,27-31,41,47-48,52,62-77,79-80,82-83,86-87,182-183,342,608-609,611-629,631-637,639-640,642-654,656-664
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7-codearts.1",
+  "base_commit_sha": "d8aeaf555b325339ec24a41f57522f9feca0e21f",
+  "prompts": {},
+  "humans": {
+    "h_534ae7f5075f81": {
+      "author": "twx1529009 <tujingtao@h-partners.com>"
+    }
+  }
+}
